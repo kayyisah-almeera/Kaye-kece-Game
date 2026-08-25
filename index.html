@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lentera Hutan - Anti Mainstream Game</title>
+  <style>
+    :root {
+      --sage-green: #8A9A86;
+      --sage-dark: #556253;
+      --cream-bg: #F4F1EA;
+      --cream-card: #E8E3D5;
+      --accent-red: #D96B60;
+      --text-color: #3E473C;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      user-select: none;
+    }
+
+    body {
+      background-color: var(--cream-bg);
+      color: var(--text-color);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      overflow: hidden;
+    }
+
+    #game-container {
+      position: relative;
+      width: 400px;
+      height: 600px;
+      background-color: var(--cream-card);
+      border: 4px solid var(--sage-green);
+      border-radius: 20px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+      overflow: hidden;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* UI Overlay Elements */
+    .ui-header {
+      position: absolute;
+      top: 15px;
+      left: 15px;
+      right: 15px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+    }
+
+    .badge {
+      background: var(--cream-bg);
+      padding: 8px 14px;
+      border-radius: 12px;
+      font-weight: bold;
+      color: var(--sage-dark);
+      border: 2px solid var(--sage-green);
+      font-size: 14px;
+    }
+
+    .btn-pause {
+      pointer-events: auto;
+      background: var(--accent-red);
+      color: white;
+      border: none;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      cursor: pointer;
+      font-weight: bold;
+      box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+      transition: transform 0.1s;
+    }
+
+    .btn-pause:active {
+      transform: scale(0.9);
+    }
+
+    /* Modal Screens */
+    .modal {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(244, 241, 234, 0.85);
+      backdrop-filter: blur(4px);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 15px;
+      z-index: 10;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    h1 {
+      color: var(--sage-dark);
+      font-size: 28px;
+      text-align: center;
+    }
+
+    p {
+      color: var(--text-color);
+      font-size: 14px;
+      text-align: center;
+      padding: 0 20px;
+    }
+
+    .btn-main {
+      background: var(--sage-green);
+      color: white;
+      border: none;
+      padding: 12px 28px;
+      font-size: 16px;
+      font-weight: bold;
+      border-radius: 25px;
+      cursor: pointer;
+      box-shadow: 0 4px 10px rgba(138, 154, 134, 0.4);
+      transition: background 0.2s;
+    }
+
+    .btn-main:hover {
+      background: var(--sage-dark);
+    }
+
+    .boss-warning {
+      position: absolute;
+      top: 70px;
+      width: 100%;
+      text-align: center;
+      color: var(--accent-red);
+      font-weight: 900;
+      font-size: 18px;
+      letter-spacing: 2px;
+      animation: blink 0.8s infinite alternate;
+      pointer-events: none;
+    }
+
+    @keyframes blink {
+      from { opacity: 0.2; }
+      to { opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="game-container">
+    <canvas id="gameCanvas" width="400" height="600"></canvas>
+
+    <!-- Header UI -->
+    <div class="ui-header">
+      <div class="badge" id="scoreDisplay">Poin: 0</div>
+      <button class="btn-pause" id="pauseBtn">||</button>
+    </div>
+
+    <div id="bossNotice" class="boss-warning hidden">⚠️ BOS MONSTER DATANG! ⚠️</div>
+
+    <!-- Start Overlay -->
+    <div id="startModal" class="modal">
+      <h1>Lentera Hutan 🌿</h1>
+      <p>Gerakkan mouse/sentuh layar untuk memutar <b>Perisai Cahaya</b>. Lindungi Inti Lentera dari serangan bayangan!</p>
+      <button class="btn-main" id="startBtn">Mulai Main</button>
+    </div>
+
+    <!-- Pause Overlay -->
+    <div id="pauseModal" class="modal hidden">
+      <h1>Game Di-Pause ☕</h1>
+      <button class="btn-main" id="resumeBtn">Lanjut Game</button>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="gameOverModal" class="modal hidden">
+      <h1 style="color: var(--accent-red)">Api Padam! 💔</h1>
+      <p id="finalScoreText">Total Poin: 0</p>
+      <button class="btn-main" id="restartBtn">Coba Lagi</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // UI Elements
+    const startModal = document.getElementById('startModal');
+    const pauseModal = document.getElementById('pauseModal');
+    const gameOverModal = document.getElementById('gameOverModal');
+    const bossNotice = document.getElementById('bossNotice');
+    const scoreDisplay = document.getElementById('scoreDisplay');
+    const finalScoreText = document.getElementById('finalScoreText');
+
+    const startBtn = document.getElementById('startBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const resumeBtn = document.getElementById('resumeBtn');
+    const restartBtn = document.getElementById('restartBtn');
+
+    // Game Variables
+    let isRunning = false;
+    let isPaused = false;
+    let score = 0;
+    let animationId;
+    let mouseAngle = 0;
+
+    const center = { x: 200, y: 300 };
+    const playerRadius = 15;
+    const shieldDistance = 45;
+    const shieldArc = Math.PI / 2.5; // Lebar perisai
+
+    let enemies = [];
+    let boss = null;
+    let spawnTimer = 0;
+
+    // Control listener
+    function updateAngle(e) {
+      const rect = canvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      const x = clientX - rect.left - center.x;
+      const y = clientY - rect.top - center.y;
+      mouseAngle = Math.atan2(y, x);
+    }
+
+    window.addEventListener('mousemove', updateAngle);
+    window.addEventListener('touchmove', updateAngle);
+
+    // Game Classes
+    class Enemy {
+      constructor(isBoss = false) {
+        const angle = Math.random() * Math.PI * 2;
+        const dist = 300;
+        this.x = center.x + Math.cos(angle) * dist;
+        this.y = center.y + Math.sin(angle) * dist;
+        this.isBoss = isBoss;
+        this.radius = isBoss ? 28 : 10;
+        this.speed = isBoss ? 0.8 : 1.8 + Math.random() * 0.8;
+        this.hp = isBoss ? 8 : 1;
+        this.color = isBoss ? '#D96B60' : '#556253';
+      }
+
+      update() {
+        const angle = Math.atan2(center.y - this.y, center.x - this.x);
+        this.x += Math.cos(angle) * this.speed;
+        this.y += Math.sin(angle) * this.speed;
+      }
+
+      draw() {
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+        ctx.fillStyle = this.color;
+        ctx.fill();
+        ctx.closePath();
+
+        // HP bar jika Bos
+        if (this.isBoss) {
+          ctx.fillStyle = '#D96B60';
+          ctx.fillRect(this.x - 20, this.y - 38, (this.hp / 8) * 40, 5);
+        }
+      }
+    }
+
+    function initGame() {
+      score = 0;
+      enemies = [];
+      boss = null;
+      spawnTimer = 0;
+      scoreDisplay.innerText = `Poin: ${score}`;
+      bossNotice.classList.add('hidden');
+    }
+
+    function spawnLogic() {
+      spawnTimer++;
+      
+      // Spawn musuh biasa
+      if (spawnTimer % 60 === 0) {
+        enemies.push(new Enemy(false));
+      }
+
+      // Spawn Bos setiap kelipatan 30 poin jika belum ada bos
+      if (score > 0 && score % 30 === 0 && !boss) {
+        boss = new Enemy(true);
+        enemies.push(boss);
+        bossNotice.classList.remove('hidden');
+      }
+    }
+
+    function gameLoop() {
+      if (!isRunning || isPaused) return;
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // 1. Gambar Inti Lentera (Player)
+      ctx.beginPath();
+      ctx.arc(center.x, center.y, playerRadius, 0, Math.PI * 2);
+      ctx.fillStyle = '#E8E3D5';
+      ctx.shadowColor = '#8A9A86';
+      ctx.shadowBlur = 15;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.closePath();
+
+      // 2. Gambar Perisai Cahaya
+      ctx.beginPath();
+      ctx.arc(center.x, center.y, shieldDistance, mouseAngle - shieldArc/2, mouseAngle + shieldArc/2);
+      ctx.strokeStyle = '#8A9A86';
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      // 3. Logika Musuh & Tabrakan
+      spawnLogic();
+
+      for (let i = enemies.length - 1; i >= 0; i--) {
+        let e = enemies[i];
+        e.update();
+        e.draw();
+
+        // Jarak dari inti
+        const distToCenter = Math.hypot(center.x - e.x, center.y - e.y);
+
+        // Cek benturan dengan Perisai
+        if (distToCenter <= shieldDistance + e.radius && distToCenter >= shieldDistance - 10) {
+          let enemyAngle = Math.atan2(e.y - center.y, e.x - center.x);
+          
+          // Normalisasi sudut (-PI hingga PI)
+          let diff = enemyAngle - mouseAngle;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+
+          if (Math.abs(diff) < shieldArc / 2) {
+            // Pukulan perisai berhasil
+            e.hp--;
+            // Terpental balik sedikit
+            e.x -= Math.cos(enemyAngle) * 20;
+            e.y -= Math.sin(enemyAngle) * 20;
+
+            if (e.hp <= 0) {
+              if (e.isBoss) {
+                boss = null;
+                score += 15;
+                bossNotice.classList.add('hidden');
+              } else {
+                score += 2;
+              }
+              scoreDisplay.innerText = `Poin: ${score}`;
+              enemies.splice(i, 1);
+              continue;
+            }
+          }
+        }
+
+        // Cek kalah (Menyentuh inti)
+        if (distToCenter <= playerRadius + e.radius) {
+          endGame();
+          return;
+        }
+      }
+
+      animationId = requestAnimationFrame(gameLoop);
+    }
+
+    function startGame() {
+      initGame();
+      isRunning = true;
+      isPaused = false;
+      startModal.classList.add('hidden');
+      gameOverModal.classList.add('hidden');
+      gameLoop();
+    }
+
+    function togglePause() {
+      if (!isRunning) return;
+      isPaused = !isPaused;
+      if (isPaused) {
+        pauseModal.classList.remove('hidden');
+      } else {
+        pauseModal.classList.add('hidden');
+        gameLoop();
+      }
+    }
+
+    function endGame() {
+      isRunning = false;
+      finalScoreText.innerText = `Total Poin: ${score}`;
+      gameOverModal.classList.remove('hidden');
+    }
+
+    // Event Listeners
+    startBtn.addEventListener('click', startGame);
+    pauseBtn.addEventListener('click', togglePause);
+    resumeBtn.addEventListener('click', togglePause);
+    restartBtn.addEventListener('click', startGame);
+  </script>
+</body>
+</html>
